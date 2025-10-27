@@ -1,0 +1,359 @@
+import json
+import os
+from typing import Dict, List, Optional
+
+class Student:
+    """Represents a student with subject scores and grading capabilities."""
+    
+    # Class variable for auto-generating IDs
+    _next_id = 1001
+    
+    def __init__(self, name: str, student_id: Optional[int] = None):
+        """Initialize a student with name and auto-generated ID."""
+        self.student_id = student_id if student_id else Student._next_id
+        self.name = name
+        self.subjects: Dict[str, float] = {}  # subject: score
+        
+        # Update next available ID if using auto-generation
+        if student_id is None:
+            Student._next_id += 1
+    
+    def add_subject(self, subject: str, score: float) -> bool:
+        """Add or update a subject with its score."""
+        if not self._validate_score(score):
+            return False
+        
+        self.subjects[subject] = score
+        return True
+    
+    def calculate_average(self) -> float:
+        """Calculate the average score across all subjects."""
+        if not self.subjects:
+            return 0.0
+        return sum(self.subjects.values()) / len(self.subjects)
+    
+    def get_grade(self) -> str:
+        """Calculate grade based on average score."""
+        average = self.calculate_average()
+        
+        if average >= 90:
+            return "A"
+        elif average >= 75:
+            return "B"
+        elif average >= 50:
+            return "C"
+        else:
+            return "Fail"
+    
+    def _validate_score(self, score: float) -> bool:
+        """Validate if score is within acceptable range (0-100)."""
+        return 0 <= score <= 100
+    
+    def to_dict(self) -> Dict:
+        """Convert student data to dictionary for JSON serialization."""
+        return {
+            'student_id': self.student_id,
+            'name': self.name,
+            'subjects': self.subjects
+        }
+    
+    @classmethod
+    def from_dict(cls, data: Dict) -> 'Student':
+        """Create Student object from dictionary data."""
+        student = cls(data['name'], data['student_id'])
+        student.subjects = data.get('subjects', {})
+        
+        # Update the next available ID if needed
+        if data['student_id'] >= Student._next_id:
+            Student._next_id = data['student_id'] + 1
+            
+        return student
+    
+    def __str__(self) -> str:
+        """String representation of student for display."""
+        if not self.subjects:
+            return f"ID: {self.student_id}, Name: {self.name}, No subjects added"
+        
+        avg = self.calculate_average()
+        grade = self.get_grade()
+        subjects_str = ", ".join([f"{subj}: {score}" for subj, score in self.subjects.items()])
+        
+        return f"ID: {self.student_id}, Name: {self.name}, Subjects: [{subjects_str}], Average: {avg:.2f}, Grade: {grade}"
+
+
+class GradeManager:
+    """Manages student records and grade operations."""
+    
+    def __init__(self):
+        """Initialize grade manager with empty student list."""
+        self.students: List[Student] = []
+    
+    def add_student(self) -> bool:
+        """Add a new student with their subjects and scores."""
+        try:
+            name = input("Enter student name: ").strip()
+            if not name:
+                print("Error: Student name cannot be empty!")
+                return False
+            
+            # Check if student name already exists
+            if any(student.name.lower() == name.lower() for student in self.students):
+                print("Error: Student with this name already exists!")
+                return False
+            
+            student = Student(name)
+            
+            print("\nEnter subjects and scores (type 'done' when finished):")
+            while True:
+                subject = input("Enter subject name (or 'done' to finish): ").strip()
+                if subject.lower() == 'done':
+                    break
+                
+                if not subject:
+                    print("Error: Subject name cannot be empty!")
+                    continue
+                
+                try:
+                    score = float(input(f"Enter score for {subject} (0-100): "))
+                    if not student.add_subject(subject, score):
+                        print("Error: Score must be between 0 and 100!")
+                        continue
+                except ValueError:
+                    print("Error: Please enter a valid number for score!")
+                    continue
+            
+            if not student.subjects:
+                print("Warning: No subjects added for this student!")
+            
+            self.students.append(student)
+            print(f"Student '{name}' added successfully with ID: {student.student_id}")
+            return True
+            
+        except Exception as e:
+            print(f"Error adding student: {e}")
+            return False
+    
+    def update_scores(self) -> bool:
+        """Update scores for an existing student."""
+        try:
+            student_id = self._get_student_id_input()
+            student = self._find_student_by_id(student_id)
+            
+            if not student:
+                print(f"Error: Student with ID {student_id} not found!")
+                return False
+            
+            print(f"\nUpdating scores for: {student.name}")
+            print("Current subjects:", student.subjects)
+            
+            while True:
+                print("\nOptions:")
+                print("1. Add/Update subject score")
+                print("2. Finish updating")
+                
+                choice = input("Enter your choice (1-2): ").strip()
+                
+                if choice == '1':
+                    subject = input("Enter subject name: ").strip()
+                    if not subject:
+                        print("Error: Subject name cannot be empty!")
+                        continue
+                    
+                    try:
+                        score = float(input(f"Enter score for {subject} (0-100): "))
+                        if student.add_subject(subject, score):
+                            print(f"Score for {subject} updated successfully!")
+                        else:
+                            print("Error: Score must be between 0 and 100!")
+                    except ValueError:
+                        print("Error: Please enter a valid number for score!")
+                
+                elif choice == '2':
+                    break
+                else:
+                    print("Invalid choice! Please try again.")
+            
+            print("Scores updated successfully!")
+            return True
+            
+        except Exception as e:
+            print(f"Error updating scores: {e}")
+            return False
+    
+    def view_report(self) -> bool:
+        """View grade report for a student."""
+        try:
+            student_id = self._get_student_id_input()
+            student = self._find_student_by_id(student_id)
+            
+            if not student:
+                print(f"Error: Student with ID {student_id} not found!")
+                return False
+            
+            print("\n" + "="*50)
+            print(f"GRADE REPORT - ID: {student.student_id}")
+            print("="*50)
+            print(f"Student Name: {student.name}")
+            print("-"*50)
+            
+            if not student.subjects:
+                print("No subjects available!")
+                return True
+            
+            print("Subject-wise Scores:")
+            for subject, score in student.subjects.items():
+                print(f"  {subject}: {score}")
+            
+            print("-"*50)
+            average = student.calculate_average()
+            grade = student.get_grade()
+            print(f"Average Score: {average:.2f}")
+            print(f"Final Grade: {grade}")
+            print("="*50)
+            return True
+            
+        except Exception as e:
+            print(f"Error viewing report: {e}")
+            return False
+    
+    def delete_student(self) -> bool:
+        """Delete a student record."""
+        try:
+            student_id = self._get_student_id_input()
+            student = self._find_student_by_id(student_id)
+            
+            if not student:
+                print(f"Error: Student with ID {student_id} not found!")
+                return False
+            
+            confirm = input(f"Are you sure you want to delete {student.name} (ID: {student_id})? (y/n): ").strip().lower()
+            if confirm == 'y':
+                self.students.remove(student)
+                print(f"Student '{student.name}' deleted successfully!")
+                return True
+            else:
+                print("Deletion cancelled.")
+                return False
+                
+        except Exception as e:
+            print(f"Error deleting student: {e}")
+            return False
+    
+    def save_to_file(self, filename: str = "grades.json") -> bool:
+        """Save all student data to JSON file."""
+        try:
+            data = {
+                'students': [student.to_dict() for student in self.students],
+                'next_id': Student._next_id
+            }
+            
+            with open(filename, 'w') as file:
+                json.dump(data, file, indent=4)
+            
+            print(f"Data saved successfully to {filename}!")
+            return True
+            
+        except Exception as e:
+            print(f"Error saving data: {e}")
+            return False
+    
+    def load_from_file(self, filename: str = "grades.json") -> bool:
+        """Load student data from JSON file."""
+        try:
+            if not os.path.exists(filename):
+                print(f"File {filename} not found!")
+                return False
+            
+            with open(filename, 'r') as file:
+                data = json.load(file)
+            
+            self.students = [Student.from_dict(student_data) for student_data in data.get('students', [])]
+            Student._next_id = data.get('next_id', 1001)
+            
+            print(f"Data loaded successfully from {filename}! Loaded {len(self.students)} students.")
+            return True
+            
+        except Exception as e:
+            print(f"Error loading data: {e}")
+            return False
+    
+    def list_all_students(self) -> None:
+        """Display all students with basic info."""
+        if not self.students:
+            print("No students in the system!")
+            return
+        
+        print("\n" + "="*40)
+        print("ALL STUDENTS")
+        print("="*40)
+        for student in self.students:
+            avg = student.calculate_average()
+            grade = student.get_grade()
+            print(f"ID: {student.student_id}, Name: {student.name}, Subjects: {len(student.subjects)}, Average: {avg:.2f}, Grade: {grade}")
+        print("="*40)
+    
+    def _find_student_by_id(self, student_id: int) -> Optional[Student]:
+        """Find a student by their ID."""
+        for student in self.students:
+            if student.student_id == student_id:
+                return student
+        return None
+    
+    def _get_student_id_input(self) -> int:
+        """Get and validate student ID input from user."""
+        while True:
+            try:
+                return int(input("Enter student ID: "))
+            except ValueError:
+                print("Error: Please enter a valid numeric ID!")
+
+
+def main():
+    """Main function to run the Student Report Card Manager."""
+    manager = GradeManager()
+    
+    # Try to load existing data
+    manager.load_from_file()
+    
+    print("="*50)
+    print("   STUDENT REPORT CARD MANAGER")
+    print("="*50)
+    
+    while True:
+        print("\nMAIN MENU:")
+        print("1. Add Student")
+        print("2. Update Scores")
+        print("3. View Grade Report")
+        print("4. Delete Student")
+        print("5. List All Students")
+        print("6. Save Data")
+        print("7. Load Data")
+        print("8. Exit")
+        
+        choice = input("Enter your choice (1-8): ").strip()
+        
+        if choice == '1':
+            manager.add_student()
+        elif choice == '2':
+            manager.update_scores()
+        elif choice == '3':
+            manager.view_report()
+        elif choice == '4':
+            manager.delete_student()
+        elif choice == '5':
+            manager.list_all_students()
+        elif choice == '6':
+            manager.save_to_file()
+        elif choice == '7':
+            manager.load_from_file()
+        elif choice == '8':
+            # Auto-save before exit
+            manager.save_to_file()
+            print("Thank you for using Student Report Card Manager!")
+            break
+        else:
+            print("Invalid choice! Please enter a number between 1-8.")
+
+
+if __name__ == "__main__":
+    main()
